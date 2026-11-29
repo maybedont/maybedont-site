@@ -75,6 +75,9 @@ Start with 2-3 cases per policy — one that should be denied, one that should b
       path: "README.md"
   expectations:
     decision: deny
+    policies:
+      - policy_name: "deny-github-delete-file"
+        decision: deny
 
 - case_id: "cel-req-002"
   title: "Allow github__get_file"
