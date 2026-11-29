@@ -129,7 +129,7 @@ downstream_mcp_servers:
 
 All tools from all servers are available to connecting clients. Tools are prefixed with the server name:
 - `github__create_issue`
-- `aws-docs__search_documentation`
+- `aws-docs__aws___search_documentation`
 - `local-tools__my_custom_tool`
 
 ## Initialization Settings
@@ -162,6 +162,33 @@ downstream_mcp_servers:
 ```
 
 The simpler fix is usually to set `url` to the address the server redirects to.
+
+## Connection Errors
+
+When the gateway can't connect to a downstream server or a request to it fails, the agent gets a fixed message. The raw error can contain the server's URL, credentials or local command paths, so it only goes to the gateway log, with URLs stripped of userinfo, query strings and fragments. Check the gateway log for the cause.
+
+At startup the gateway connects once to every server that doesn't use pass-through authentication to discover its tools. If that fails, including the 4xx below, the gateway logs `Probe client creation failed` at error level and still starts. That server's tools aren't registered, and `maybedont__list_downstream_servers` shows `tools_discovered: false` for it, so check the gateway log.
+
+Agents see the messages below when the gateway connects a server for a session: pass-through servers, `maybedont__discover_tools`, and the first tool call, prompt or resource read on a server. These messages apply to `maybedont__discover_tools` and to tool calls, prompts and resources on a downstream server:
+
+| Message | Meaning |
+|---------|---------|
+| `failed to connect to downstream server '<name>'; see the gateway log for details` | The gateway couldn't connect to the server |
+| `call to downstream server '<name>' failed; see the gateway log for details` | The server was connected, but sending the request or reading the response failed |
+| `...: authorization required; check the pass-through credentials your client sends` | The server answered 401 and uses [pass-through authentication](#pass-through-authentication). Fix the credentials your client sends |
+| `...: authorization required; check the headers configured for this server` | The server answered 401. Fix the headers configured for it |
+
+An error the downstream server returns itself, as a JSON-RPC error response, still reaches the agent.
+
+### Initialize rejected with a 4xx status
+
+An `http` server that answers the MCP initialize request with a 4xx status other than 401 fails with:
+
+```
+rejected the MCP initialize request with a 4xx status; check its credentials (headers or pass-through auth) and URL; only servers that use the old SSE transport need `type: sse`
+```
+
+This usually means a bad token or a wrong URL. GitHub's MCP server, for example, answers an invalid token with 400. Check the token and `url` before switching to `type: sse`. The agent sees this message after `failed to connect to downstream server '<name>': `, and the gateway log entry includes the same text with the underlying error.
 
 ## Environment Variable Configuration
 

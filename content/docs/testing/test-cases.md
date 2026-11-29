@@ -47,7 +47,7 @@ Full annotated example:
 | `request.cli_arguments` | No | | CLI command arguments |
 | `response` | Yes* | | Required when phase includes `response` |
 | `expectations.decision` | Yes | | `allow`, `deny`, or `redact` |
-| `expectations.policies` | No | `[]` | Expected triggering policies |
+| `expectations.policies` | No | `[]` | Expected triggering policies. Also used for [policy coverage](/docs/testing/test-runner/#policy-coverage) |
 | `expectations.redacted_content` | No | | Expected content after redaction |
 
 *Conditionally required based on test type and phase.

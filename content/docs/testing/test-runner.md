@@ -86,6 +86,20 @@ maybe-dont test policies --suite-dir ./suite --quiet --output results.json
 | 4 | Path resolution error |
 | 5 | More tests remain (with `--max-tests`) |
 
+## Policy Coverage
+
+After the results, the runner prints how many rules have a test:
+
+```
+Policy coverage: 1/2 (50%)
+  Missing tests (1):
+    - cel_request: deny-github-delete-workflow-run-logs
+```
+
+A rule counts as covered only when some test case names it under `expectations.policies[].policy_name`. A case that triggers a rule without naming it doesn't count. `Missing tests` lists the rules that no case names. Coverage counts every rule in the rule files listed under `policies` in `suite.yaml`, whichever engine you run.
+
+Rules with `enabled: false` aren't counted. They're listed under `Disabled (not tested)`. With `--include-disabled`, they're counted like any other rule and can show up under `Missing tests`. JSON output has the same data under `coverage`.
+
 ## Model Comparison
 
 When using `--matrix`, the runner outputs a comparison table showing pass/fail/match rate per model:
