@@ -102,6 +102,8 @@ CEL tests are free and instant — run them first to catch configuration issues:
 maybe-dont test policies --suite-dir ./my-test-suite --engine cel
 ```
 
+The `Policy coverage` line at the end counts only the rules your cases name, out of every rule in the files listed under `policies`, whichever engine you run. With the default rules it shows `1/8`: the two files hold nine rules, and the one with `enabled: false` is listed as disabled instead. Adding a case that names each rule raises it. See [Policy Coverage](/docs/testing/test-runner/#policy-coverage).
+
 ### 5. Then Run AI Tests
 
 ```bash
