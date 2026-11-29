@@ -167,7 +167,7 @@ List all configured downstream MCP servers and the tools discovered for each.
 }
 ```
 
-Stdio servers report `command` instead of `url`. For http and sse servers, `url` has any userinfo, query string and fragment removed, so credentials embedded in the configured URL aren't shown to the agent. A pass-through server shows `tools_count: 0` until its tools are discovered for the current session.
+Stdio servers report `command` instead of `url`, without its args, since args can hold expanded `${VAR}` secrets. For http and sse servers, `url` has any userinfo, query string and fragment removed, so credentials embedded in the configured URL aren't shown to the agent. A pass-through server shows `tools_count: 0` until its tools are discovered for the current session.
 
 **Configuration:**
 

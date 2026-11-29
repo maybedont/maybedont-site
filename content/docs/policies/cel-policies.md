@@ -57,7 +57,7 @@ The engine evaluates the right expression based on the request type:
 - If a rule only has one expression type, it only applies to that context
 
 {{< callout type="info" >}}
-The legacy `expression` field is treated as `mcp_expression` for backwards compatibility. New rules should use `mcp_expression` and `cli_expression` explicitly.
+The legacy `expression` field is treated as `mcp_expression` for backwards compatibility, and the gateway logs a warning at startup for each request rule that still uses it. If a rule sets both, `expression` is ignored. New rules should use `mcp_expression` and `cli_expression` explicitly. Response rules have only `expression`, so they don't warn.
 {{< /callout >}}
 
 ### Response Policy

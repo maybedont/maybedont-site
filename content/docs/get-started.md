@@ -225,7 +225,7 @@ Then check the audit log. It's written to `maybedont-audit.log` in the log direc
 tail -f ~/.local/state/maybe-dont/maybedont-audit.log
 ```
 
-Each downstream tool call adds one JSON line with the tool name, its parameters and the policy results. Calls to the gateway's own `maybedont__` tools aren't logged.
+Each downstream tool call adds one JSON line with the tool name, its parameters and the policy results. Calls to the gateway's own `maybedont__` tools aren't logged, and neither are calls that pass policy but fail to reach the downstream server. Those show up in the gateway log.
 
 ## What's Next?
 
