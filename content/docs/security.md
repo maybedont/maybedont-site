@@ -41,6 +41,23 @@ This means access control is handled by your downstream MCP servers, not by Mayb
 
 We're exploring options for gateway-level authentication. If this is important to you, let us know.
 
+## Prompts and Resources
+
+Request and response policies only check tool calls. Prompt gets (`prompts/get`) and resource reads (`resources/read`, including resource templates) from downstream servers pass through the gateway without a policy check, so even a rule that denies everything doesn't stop them. They are written to the audit log, with `method` set to `prompts/get` or `resources/read`.
+
+If you rely on policy to control what an agent can read, turn off prompts or resources for each server that doesn't need them:
+
+```yaml
+downstream_mcp_servers:
+  github:
+    type: http
+    url: "https://api.githubcopilot.com/mcp/"
+    expose_prompts: false     # default: true
+    expose_resources: false   # default: true
+```
+
+The environment variables are `MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_<NAME>_EXPOSE_PROMPTS` and `MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_<NAME>_EXPOSE_RESOURCES`. See [Downstream Servers](/docs/mcp-gateway/downstream-servers/#prompts-and-resources).
+
 ## Telemetry
 
 Maybe Don't sends no telemetry.

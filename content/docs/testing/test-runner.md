@@ -55,6 +55,34 @@ maybe-dont test policies --suite-dir ./suite --incremental --wait
 maybe-dont test policies --suite-dir ./suite --incremental --retry-failed
 ```
 
+### After Upgrading
+
+Run the suite once with `--full` after you upgrade the gateway. The runner caches pass and fail results, and a newer version can decide some cases differently (see [Rule Modes](#rule-modes)). Cached passes stay green until the case runs again, and cached failures only start passing after `--full` or `--retry-failed`.
+
+```bash
+maybe-dont test policies --suite-dir ./suite --full
+```
+
+## Rule Modes
+
+Rules files don't carry a phase mode, so the runner evaluates every engine the way the gateway does when the phase `mode` is `enforce`. A rule with its own `mode: audit_only` still runs, and its `deny` or `redact` is recorded as that rule's decision, so `expectations.policies` can assert it. It doesn't count toward the overall decision, the same as in the gateway, so a case where only an `audit_only` rule denies or redacts expects `decision: allow`:
+
+```yaml
+expectations:
+  decision: allow
+  policies:
+    - policy_name: "flag-bulk-delete"   # a rule with mode: audit_only
+      decision: deny
+```
+
+A rule `mode` other than `audit_only` or `enforce`, such as `audit-only`, fails loading in the runner and in the gateway. The error names the rules file, the rule's index and its name, and includes:
+
+```
+/path/to/cel_request_rules.yaml: rules[3] (flag-bulk-delete): invalid policy mode "audit-only" (must be "audit_only" or "enforce")
+```
+
+Earlier versions loaded a mistyped mode as `enforce`, and the AI runner let an `audit_only` rule decide the overall result. If a suite expects an overall `deny` or `redact` from an `audit_only` rule, change it to expect `allow` and assert the rule's decision under `policies`.
+
 ## Output Formats
 
 | Format | Flag | Description |

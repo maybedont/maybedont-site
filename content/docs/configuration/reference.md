@@ -92,6 +92,8 @@ validation:
     # Default: provider-specific (openai: https://api.openai.com/v1/chat/completions,
     #   anthropic: https://api.anthropic.com/v1/messages)
     # Required for openai_compatible — set to your provider's chat completions URL
+    # Must be an http or https URL with a host; anything else (ws://, ftp://,
+    # or a value with no scheme) fails config validation at startup.
     endpoint: "https://api.openai.com/v1/chat/completions"
 
     # Model name. No built-in default; the bootstrapped config sets gpt-5.
@@ -260,8 +262,19 @@ audit:
   filter: all
 
   # Include argument values in audit log entries.
-  # When false, CLI entries keep only flag names and MCP entries keep
-  # parameter names with each value replaced by "[redacted]".
+  # When false:
+  # - MCP tool calls keep parameter names with each value replaced by
+  #   "[redacted]". Prompt gets do the same for prompt arguments.
+  # - Resource reads record the URI without its query string, fragment or
+  #   userinfo. Path segments are kept as is.
+  # - CLI commands keep only the command, up to 3 lowercase subcommand words
+  #   (e.g. "gh pr merge") and flag names. Every other word becomes "[value]"
+  #   ("--token=[value]", "-p[value]"), and leading NAME=value env
+  #   assignments become "[env]".
+  # - An intercepted shell command that isn't a single simple command (pipes,
+  #   &&, $(...), heredocs, export) records only its first command word. A
+  #   command word that can't be trusted is recorded as "[command]".
+  # AI rule reasons in the audit log can quote the command and aren't masked.
   # This protects sensitive data (tokens, passwords, file contents) from
   # appearing in audit logs.
   # Env: MAYBE_DONT_AUDIT_INCLUDE_ARGUMENT_VALUES
@@ -385,6 +398,9 @@ native_tools:
 
 # Each key is a server name used as the tool name prefix (e.g., "github" means
 # tools are exposed as github__<tool_name>).
+# For http and sse servers, url must be an http or https URL with a host;
+# anything else (ws://, wss://, ftp://, or a value with no scheme) fails config
+# validation at startup.
 downstream_mcp_servers:
 
   # Example: stdio transport (launches a subprocess). This runs the MCP
@@ -425,6 +441,20 @@ downstream_mcp_servers:
 
     # Delay between discovery retries in ms (default: 500)
     capability_retry_delay_ms: 500
+
+    # Offer this server's prompts to agents. Prompt gets are written to the
+    # audit log but aren't checked by request or response policy. When false,
+    # prompts are left out of prompts/list and a direct get fails as unknown.
+    # An env var value that isn't a boolean fails config load.
+    # Env: MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_<NAME>_EXPOSE_PROMPTS
+    # Default: true
+    expose_prompts: true
+
+    # Offer this server's resources and resource templates to agents. Same
+    # rules as expose_prompts, for resources/list and resources/read.
+    # Env: MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_<NAME>_EXPOSE_RESOURCES
+    # Default: true
+    expose_resources: true
 
   # Example: http transport with static auth header
   example_http:

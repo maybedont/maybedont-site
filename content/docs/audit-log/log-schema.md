@@ -9,18 +9,22 @@ Audit log entries are JSON objects, one per line. This page documents the comple
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `source` | string | Which request wrote the entry: `mcp` (MCP tool call), `cli` (CLI validation endpoint), `intercept` (intercept endpoint) or `action` (action validation endpoint) |
+| `source` | string | Which request wrote the entry: `mcp` (MCP tool call, prompt get or resource read), `cli` (CLI validation endpoint), `intercept` (intercept endpoint) or `action` (action validation endpoint) |
+| `method` | string | MCP method of an `mcp` entry: `tools/call`, `prompts/get` or `resources/read`. Omitted for other sources |
 | `validation_started` | string | RFC3339Nano timestamp when validation began |
 | `created_at` | string | RFC3339Nano timestamp when entry was written |
-| `tool` | object | Tool call information. Present for `mcp`, `intercept` and `action` entries |
+| `tool` | object | Tool call information. Present for `mcp` tool calls, and for `intercept` and `action` entries |
+| `prompt` | object | Prompt information. Present for `prompts/get` entries |
+| `resource` | object | Resource information. Present for `resources/read` entries |
 | `cli` | object | Command information. Present for `cli` entries, and for request-phase `intercept` entries whose tool is a shell tool |
 | `upstream_request` | object | Incoming request metadata |
-| `ai` | object | AI provider info (MCP entries, when AI validation is enabled) |
+| `ai` | object | AI provider info (MCP tool call entries, when AI validation is enabled) |
 | `request_validation` | object | Request validation results |
-| `response_validation` | object | Response validation results (MCP entries, and `intercept` entries for the response phase) |
-| `recommended_action` | string | What validation recommended. Omitted when `action_reason` is `fail_open` |
-| `action` | string | What actually happened: `allow` or `deny` |
+| `response_validation` | object | Response validation results (MCP tool call entries, and `intercept` entries for the response phase) |
+| `recommended_action` | string | What validation recommended: `allow`, `deny` or `redact`. Omitted when `action_reason` is `fail_open`, when request validation failed to complete (`downstream_error: validation`), and on prompt and resource entries |
+| `action` | string | What actually happened: `allow`, `deny` or `redact`. `redact` means a response policy redacted the result (MCP tool call and `intercept` entries) |
 | `action_reason` | string | Why action was taken (omitted for a normal allow) |
+| `downstream_error` | string | Why a request that policy allowed didn't complete. See [Downstream Errors](#downstream-errors). Omitted when the request completed or was denied |
 | `duration_ms` | int | Total time from start to entry written |
 | `total_blocked_ms` | int | Time caller was blocked (MCP entries: validation plus the downstream call) |
 
@@ -46,6 +50,50 @@ Audit log entries are JSON objects, one per line. This page documents the comple
 | `params` | object | Tool call parameters. With `audit.include_argument_values: false`, MCP entries keep the parameter names with each value set to `"[redacted]"`, and intercept and action entries omit `params` |
 | `duration_ms` | int | Downstream call duration in ms (MCP entries; omitted if the call was denied) |
 
+## Prompt Object
+
+Prompt gets aren't checked by policy, so these entries have `action: allow` and no `recommended_action`, `action_reason`, `request_validation` or `response_validation`.
+
+```json
+{
+  "source": "mcp",
+  "method": "prompts/get",
+  "prompt": {
+    "name": "github__summarize_issue",
+    "client": "github",
+    "arguments": { "issue": "42" }
+  },
+  "action": "allow"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | string | Prefixed prompt name, as the agent sent it |
+| `client` | string | Downstream MCP server name |
+| `arguments` | object | Prompt arguments. With `audit.include_argument_values: false`, the argument names are kept with each value set to `"[redacted]"` |
+
+## Resource Object
+
+Resource reads, including reads of resource templates, aren't checked by policy either, and their entries have the same fields as prompt entries.
+
+```json
+{
+  "source": "mcp",
+  "method": "resources/read",
+  "resource": {
+    "uri": "github__repo://my-org/my-repo/README.md",
+    "client": "github"
+  },
+  "action": "allow"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `uri` | string | Prefixed URI, as the agent sent it. With `audit.include_argument_values: false`, the query string, fragment and userinfo are removed. Path segments are kept as is |
+| `client` | string | Downstream MCP server name |
+
 ## CLI Object
 
 ```json
@@ -62,9 +110,21 @@ Audit log entries are JSON objects, one per line. This page documents the comple
 | Field | Type | Description |
 |-------|------|-------------|
 | `command` | string | Command name |
-| `arguments` | array | Command arguments. With `audit.include_argument_values: false`, only flag names are kept |
+| `arguments` | array | Command arguments. With `audit.include_argument_values: false`, values are masked as described below |
 | `working_directory` | string | Working directory the client reported (may be omitted) |
 | `client_info` | object | `hostname`, `username` and `os` the client reported (may be omitted) |
+
+With `audit.include_argument_values: false`, `command` and `arguments` are masked by position:
+
+- The command, up to three leading lowercase subcommand words (such as `pr merge` in `gh pr merge`) and flag names are kept.
+- Every other word becomes `[value]`. `--flag=value` becomes `--flag=[value]` and `-pvalue` becomes `-p[value]`. The word after a flag such as `-p` or `--token` is always masked, even if it starts with a dash.
+- Leading `NAME=value` environment assignments become `[env]` at the start of `arguments`, so `command` is always the command word.
+- An intercepted shell command that isn't a single simple command (pipes, `&&` lists, `$(...)` substitutions, subshells, heredocs, `export`) records only its first command word, with empty `arguments`.
+- A command word that can't be trusted to be a command name, for example part of a quoted value in a command that couldn't be parsed, is recorded as `[command]`.
+
+For example, `GITHUB_TOKEN=abc gh pr merge 42 --body "done"` is recorded as command `gh` with arguments `["[env]", "pr", "merge", "[value]", "--body", "[value]"]`.
+
+The `reason` text from AI rules can quote the command and isn't masked.
 
 ## Upstream Request Object
 
@@ -221,8 +281,8 @@ The `action_reason` field explains why the final action was taken:
 | Value | Meaning |
 |-------|---------|
 | `request_policy` | Request validation denied |
-| `response_policy` | Response validation denied |
-| `audit_mode` | A rule in `audit_only` mode would have denied, so the request was allowed |
+| `response_policy` | Response validation denied, or redacted the result (`action: redact`) |
+| `audit_mode` | A rule in `audit_only` mode would have denied or redacted, so the request was allowed unchanged. `recommended_action` says which |
 | `fail_open` | An enforced rule couldn't reach a decision and no other rule denied, so the request was allowed. Takes precedence over `audit_mode`. See below |
 | `async_completion` | Follow-up entry with AI results that finished after the response was sent (`cli`, `intercept` and `action` entries) |
 | *(omitted)* | Normal allow, no special circumstances |
@@ -235,9 +295,25 @@ An enforced rule that fails at runtime is logged and can't deny anything, and th
 - An AI rule fails when the provider call errors, the response can't be parsed, or the rule runs longer than `validation.max_rule_evaluation_ms`. Other AI rules still run, and an enforced deny from any of them still blocks the request.
 - AI validation also fails open when waiting for enforced rules uses up `validation.max_blocking_ms`. No rule gets an `error` result in this case. The request goes ahead without waiting, and the rules still running are left out of `results`, unless the phase also has `audit_only` rules, in which case they're recorded with their eventual result. The gateway logs a warning.
 
-A rule that fails has `result: "error"` and an `error` message in its per-rule result. Evaluation errors from CEL rules and errors from AI rules are also written to the application log at error level; a CEL rule that returns a non-boolean is only recorded in the audit entry. On MCP entries, `fail_open` reflects request validation only. A response rule that fails is recorded in `response_validation` but doesn't change `action_reason`.
+A rule that fails has `result: "error"` and an `error` message in its per-rule result. Evaluation errors from CEL rules and errors from AI rules are also written to the application log at error level; a CEL rule that returns a non-boolean is only recorded in the audit entry.
 
-MCP entries don't need a follow-up: when `audit_only` AI rules are still running, the gateway waits for them before it writes the single entry.
+On MCP tool call entries, `action_reason` covers both request and response validation. A redact always sets `action: redact` and `action_reason: response_policy`. Otherwise a `fail_open` in either phase takes precedence over `audit_mode` in either phase.
+
+MCP entries don't need a follow-up: when `audit_only` AI rules are still running, the gateway waits for them before it writes the single entry. If those rules would have denied and nothing else changed the outcome, the entry has `recommended_action: deny` and `action_reason: audit_mode`.
+
+## Downstream Errors
+
+An MCP entry has `downstream_error` when policy allowed the request but it didn't complete. The field holds one of these classes, never the error text, which can contain URLs, credentials or addresses. Check the gateway log for the cause.
+
+| Value | Meaning |
+|-------|---------|
+| `validation` | Request validation itself failed, so the call was never sent downstream. `recommended_action` is omitted |
+| `session_expired` | The agent's gateway session was missing or had expired |
+| `not_connected` | The gateway didn't try to connect: no downstream server has that name, or a pass-through server hasn't been connected for this session |
+| `connect` | The gateway couldn't connect to the downstream server for this session |
+| `call` | The downstream server was called and the call failed, in transport or with a JSON-RPC error |
+
+These entries have `action: allow`. Tool calls, prompt gets and resource reads all record downstream errors. Failures in the checks the gateway runs before policy aren't logged: a session ID the gateway doesn't know (for example after a restart), and a failed connect to a [pass-through](/docs/mcp-gateway/downstream-servers/#pass-through-authentication) server for a session that does exist. The gateway connects pass-through servers at that point, before policy runs.
 
 ## Complete Example
 
@@ -312,6 +388,9 @@ Since entries are newline-delimited JSON, you can use standard tools:
 ```bash
 # Count denies
 cat audit.log | jq -r 'select(.action == "deny")' | wc -l
+
+# Find calls that policy allowed but that failed downstream
+cat audit.log | jq -c 'select(.downstream_error != null)'
 
 # Find slow validations
 cat audit.log | jq -r 'select(.duration_ms > 5000)'

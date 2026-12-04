@@ -68,6 +68,8 @@ Each rule can also set its own `mode`. A rule without one defaults to `enforce`,
 
 A phase-level `audit_only` applies to every rule in that phase, overriding a per-rule `mode: enforce`. To make a rule block, set the phase mode to `enforce`. To keep individual rules observing while the rest enforce, give those rules `mode: audit_only`.
 
+A rule `mode` other than `audit_only` or `enforce`, such as `audit-only`, stops the gateway from loading its config, with an error naming the rules file and the rule. Earlier versions treated a mistyped rule mode as `enforce`.
+
 ## How Policies Combine
 
 When multiple policies evaluate a request, here's how the final decision is made:
