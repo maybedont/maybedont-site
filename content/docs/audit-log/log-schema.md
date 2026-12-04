@@ -21,7 +21,7 @@ Audit log entries are JSON objects, one per line. This page documents the comple
 | `ai` | object | AI provider info (MCP tool call entries, when AI validation is enabled) |
 | `request_validation` | object | Request validation results |
 | `response_validation` | object | Response validation results (MCP tool call entries, and `intercept` entries for the response phase) |
-| `recommended_action` | string | What validation recommended: `allow`, `deny` or `redact`. Omitted when `action_reason` is `fail_open`, when request validation failed to complete (`downstream_error: validation`), and on prompt and resource entries |
+| `recommended_action` | string | What validation recommended: `allow`, `deny` or `redact`. Omitted when `action_reason` is `fail_open`, when request validation failed to complete (`downstream_error: validation`), on prompt and resource entries, and on `intercept` entries |
 | `action` | string | What actually happened: `allow`, `deny` or `redact`. `redact` means a response policy redacted the result (MCP tool call and `intercept` entries) |
 | `action_reason` | string | Why action was taken (omitted for a normal allow) |
 | `downstream_error` | string | Why a request that policy allowed didn't complete. See [Downstream Errors](#downstream-errors). Omitted when the request completed or was denied |
@@ -282,7 +282,7 @@ The `action_reason` field explains why the final action was taken:
 |-------|---------|
 | `request_policy` | Request validation denied |
 | `response_policy` | Response validation denied, or redacted the result (`action: redact`) |
-| `audit_mode` | A rule in `audit_only` mode would have denied or redacted, so the request was allowed unchanged. `recommended_action` says which |
+| `audit_mode` | A rule in `audit_only` mode would have denied or redacted, so the request was allowed unchanged. On MCP tool call entries, `recommended_action` says which |
 | `fail_open` | An enforced rule couldn't reach a decision and no other rule denied, so the request was allowed. Takes precedence over `audit_mode`. See below |
 | `async_completion` | Follow-up entry with AI results that finished after the response was sent (`cli`, `intercept` and `action` entries) |
 | *(omitted)* | Normal allow, no special circumstances |
