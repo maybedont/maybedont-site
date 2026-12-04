@@ -141,7 +141,7 @@ Generate an AI-powered analysis of recent audit log activity. This tool uses you
 
 The `markdown` format renders the same report as Markdown, and `summary` returns only the summary text.
 
-Each request counts once, as successful, denied, redacted or an error. A request that policy allowed but that failed downstream (`downstream_error` is set) counts as an error. Redacted counts responses a response policy redacted. Audit-Only Denials (`audit_only_denials`) and Audit-Only Redactions (`audit_only_redacts`) count requests that `audit_only` rules would have denied or redacted, and fail-opens from request or response validation count as timeout failures. `async_completion` follow-up entries aren't counted as separate requests.
+Each request counts once, as successful, denied, redacted or an error. A request that policy allowed but that failed downstream (`downstream_error` is set) counts as an error. Redacted counts responses a response policy redacted. Audit-Only Denials (`audit_only_denials`) and Audit-Only Redactions (`audit_only_redacts`) count requests that `audit_only` rules would have denied or redacted. Only MCP tool call entries record which one, so an `intercept` request that an `audit_only` rule would have redacted counts as an audit-only denial. Fail-opens from request or response validation count as timeout failures. `async_completion` follow-up entries aren't counted as separate requests.
 
 CLI validation entries count toward the totals and show up by command (for example `CLI: gh`) in the report's samples. Tool statistics only cover entries with a tool, and client statistics cover tool calls, prompt gets and resource reads.
 

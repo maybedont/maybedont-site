@@ -167,7 +167,7 @@ When a rule in `audit_only` mode would have denied, the tool call is still valid
 
 ## Response: Redacted
 
-In the response phase, a redact rule returns `"type": "mutation"` with `"modified": true` and the redacted output in `payload`. The hook script should pass `payload.result` to the agent in place of the original output. The returned `content` holds a single `text` item.
+In the response phase, a redact rule returns `"type": "mutation"` with `"modified": true` and the redacted output in `payload`. The hook script should pass `payload.result` to the agent in place of the original output. The returned `content` holds a single `text` item: the redacted first `text` item of the original output. Any other content items are dropped.
 
 ```json
 {
@@ -303,7 +303,7 @@ intercept:
 
 ## Audit Integration
 
-Every intercept request writes an entry to the [audit log](/docs/audit-log/) with `"source": "intercept"`. Request-phase results are in `request_validation` and response-phase results in `response_validation`. A shell tool's entry also has a `cli` section with the parsed command. See the [log schema](/docs/audit-log/log-schema/) for every field.
+Every intercept request writes an entry to the [audit log](/docs/audit-log/) with `"source": "intercept"`. Request-phase results are in `request_validation` and response-phase results in `response_validation`. A shell tool's request-phase entry also has a `cli` section with the parsed command. See the [log schema](/docs/audit-log/log-schema/) for every field.
 
 This is the entry for a denied `gh repo delete` sent through the `Bash` tool:
 

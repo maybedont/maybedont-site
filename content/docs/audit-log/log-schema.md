@@ -21,7 +21,7 @@ Audit log entries are JSON objects, one per line. This page documents the comple
 | `ai` | object | AI provider info (MCP tool call entries, when AI validation is enabled) |
 | `request_validation` | object | Request validation results |
 | `response_validation` | object | Response validation results (MCP tool call entries, and `intercept` entries for the response phase) |
-| `recommended_action` | string | What validation recommended: `allow`, `deny` or `redact`. Omitted when `action_reason` is `fail_open`, when request validation failed to complete (`downstream_error: validation`), on prompt and resource entries, and on `intercept` entries |
+| `recommended_action` | string | What validation recommended: `allow`, `deny` or `redact`. Only MCP tool call entries have it, and it's omitted on those when `action_reason` is `fail_open` or request validation failed to complete (`downstream_error: validation`) |
 | `action` | string | What actually happened: `allow`, `deny` or `redact`. `redact` means a response policy redacted the result (MCP tool call and `intercept` entries) |
 | `action_reason` | string | Why action was taken (omitted for a normal allow) |
 | `downstream_error` | string | Why a request that policy allowed didn't complete. See [Downstream Errors](#downstream-errors). Omitted when the request completed or was denied |
@@ -91,7 +91,7 @@ Resource reads, including reads of resource templates, aren't checked by policy 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `uri` | string | Prefixed URI, as the agent sent it. With `audit.include_argument_values: false`, the query string, fragment and userinfo are removed. Path segments are kept as is |
+| `uri` | string | Prefixed URI, as the agent sent it. With `audit.include_argument_values: false`, the query string, fragment and userinfo are removed. The path is kept as is unless a path segment contains `@` after its first character, in which case the whole path is removed. A URI with no `//` that contains `@` is cut down to its scheme |
 | `client` | string | Downstream MCP server name |
 
 ## CLI Object

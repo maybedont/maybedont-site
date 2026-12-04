@@ -93,7 +93,8 @@ validation:
     #   anthropic: https://api.anthropic.com/v1/messages)
     # Required for openai_compatible — set to your provider's chat completions URL
     # Must be an http or https URL with a host; anything else (ws://, ftp://,
-    # or a value with no scheme) fails config validation at startup.
+    # or a value with no scheme) fails config validation at startup. Checked
+    # only when AI request or response validation or the audit report is on.
     endpoint: "https://api.openai.com/v1/chat/completions"
 
     # Model name. No built-in default; the bootstrapped config sets gpt-5.
@@ -266,7 +267,8 @@ audit:
   # - MCP tool calls keep parameter names with each value replaced by
   #   "[redacted]". Prompt gets do the same for prompt arguments.
   # - Resource reads record the URI without its query string, fragment or
-  #   userinfo. Path segments are kept as is.
+  #   userinfo. The path is kept unless a segment contains "@", in which
+  #   case the whole path is removed.
   # - CLI commands keep only the command, up to 3 lowercase subcommand words
   #   (e.g. "gh pr merge") and flag names. Every other word becomes "[value]"
   #   ("--token=[value]", "-p[value]"), and leading NAME=value env

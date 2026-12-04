@@ -62,7 +62,7 @@ audit:
 | Value | What's Logged |
 |-------|---------------|
 | `all` | Every entry (default) |
-| `deny_only` | Only denied requests |
+| `deny_only` | Only denied requests. Redacted results, allowed requests that failed downstream, and prompt gets and resource reads aren't written |
 
 For most use cases, keep `filter: all`. You want the complete picture.
 
