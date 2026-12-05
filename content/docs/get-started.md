@@ -53,9 +53,14 @@ shasum -a 256 -c maybe-dont_<version>_darwin_arm64.tar.gz.sha256
 sha256sum -c maybe-dont_<version>_linux_x86_64.tar.gz.sha256
 ```
 
-Use the file names you downloaded. The command prints the archive name followed by `OK` when the checksum matches.
+```powershell
+# Windows (PowerShell)
+(Get-FileHash maybe-dont_<version>_windows_x86_64.zip).Hash -eq (Get-Content maybe-dont_<version>_windows_x86_64.zip.sha256).Split()[0]
+```
 
-After checking it, extract the archive. It unpacks into a versioned directory such as `maybe-dont_<version>_darwin_arm64/` containing the `maybe-dont` binary, `README.md` and `LICENSE`. Move the binary somewhere on your `PATH`.
+Use the file names you downloaded. On macOS and Linux the command prints the archive name followed by `OK` when the checksum matches. On Windows it prints `True`.
+
+After checking it, extract the archive. It unpacks into a versioned directory such as `maybe-dont_<version>_darwin_arm64/` containing the `maybe-dont` binary (`maybe-dont.exe` on Windows), `README.md` and `LICENSE`. Move the binary somewhere on your `PATH`.
 
 {{< callout type="info" >}}
 **macOS:** If you downloaded the archive with a browser, Gatekeeper may quarantine the binary and refuse to run it. Clear the quarantine flag with `xattr -d com.apple.quarantine ./maybe-dont`.
@@ -70,13 +75,16 @@ On first startup, Maybe Don't writes the default configuration and policy files 
 
 If no AI API key is set, this first start then exits with an error naming the settings to set or disable. That's expected. Set your API key or disable those settings in [Configure](#configure), then start again.
 
-{{< tabs items="Docker,Package" >}}
+{{< tabs items="Docker,Homebrew,Packages" >}}
 
 {{< tab >}}
 <div data-ga="install_action" data-ga-label="copy_docker_run">
 {{< codeblock lang="bash" >}}
+mkdir -p ${XDG_CONFIG_HOME:-$HOME/.config}/maybe-dont ${XDG_STATE_HOME:-$HOME/.local/state}/maybe-dont
+
 # Run once to bootstrap defaults
 docker run --rm \
+  --user "$(id -u):$(id -g)" \
   -e XDG_CONFIG_HOME=/config \
   -e XDG_STATE_HOME=/state \
   -v ${XDG_CONFIG_HOME:-$HOME/.config}/maybe-dont:/config/maybe-dont \
@@ -85,7 +93,7 @@ docker run --rm \
 {{< /codeblock >}}
 </div>
 
-The defaults are now written to `~/.config/maybe-dont/`.
+The defaults are now written to `~/.config/maybe-dont/`. Creating the directories first and running as your own user keeps the files owned by you. Otherwise Docker on Linux creates missing directories as root, and the gateway can't write to them.
 {{< /tab >}}
 
 {{< tab >}}
@@ -94,7 +102,16 @@ The defaults are now written to `~/.config/maybe-dont/`.
 maybe-dont gateway start
 ```
 
-The defaults are now written to your config directory — `~/.config/maybe-dont` by default, or `$XDG_CONFIG_HOME/maybe-dont` if set. Run `maybe-dont gateway config info` to see the resolved paths.
+The defaults are now written to your config directory — `~/.config/maybe-dont` by default, or `$XDG_CONFIG_HOME/maybe-dont` if set. Run `maybe-dont gateway config info` to see the resolved paths. If your API key is already set, the gateway keeps running instead of exiting. Stop it with Ctrl+C.
+{{< /tab >}}
+
+{{< tab >}}
+```bash
+# Run once to bootstrap defaults
+maybe-dont gateway start
+```
+
+The defaults are now written to your config directory — `~/.config/maybe-dont` by default, or `$XDG_CONFIG_HOME/maybe-dont` if set. Run `maybe-dont gateway config info` to see the resolved paths. If your API key is already set, the gateway keeps running instead of exiting. Stop it with Ctrl+C.
 {{< /tab >}}
 
 {{< /tabs >}}
@@ -158,12 +175,14 @@ export MAYBE_DONT_NATIVE_TOOLS_AUDIT_REPORT_ENABLED=false
 
 Or edit the existing lines in `maybe-dont.yaml`: change `enabled: true` to `enabled: false` under `request_validation:` → `ai:`, and under `native_tools:` → `audit_report:`. Don't add new `request_validation:` or `native_tools:` sections.
 
-With Docker, pass the variables to `docker run` as `-e MAYBE_DONT_REQUEST_VALIDATION_AI_ENABLED=false -e MAYBE_DONT_NATIVE_TOOLS_AUDIT_REPORT_ENABLED=false`. You'll still get audit logging and deterministic policy evaluation.
+With Docker, pass the variables to `docker run` as `-e MAYBE_DONT_REQUEST_VALIDATION_AI_ENABLED=false -e MAYBE_DONT_NATIVE_TOOLS_AUDIT_REPORT_ENABLED=false`. In Windows PowerShell, set variables with `$env:NAME = "value"` instead of `export`. You'll still get audit logging and deterministic policy evaluation.
 {{< /callout >}}
 
 ## Start
 
-{{< tabs items="Docker,Package" >}}
+Replace `your-api-key-here` with your real key. The gateway doesn't check the key when it starts, so a wrong one shows up later as `"result": "error"` on each AI rule in the audit log.
+
+{{< tabs items="Docker,Homebrew,Packages" >}}
 
 {{< tab >}}
 <div data-ga="install_action" data-ga-label="copy_docker_run">
@@ -171,6 +190,7 @@ With Docker, pass the variables to `docker run` as `-e MAYBE_DONT_REQUEST_VALIDA
 export OPENAI_API_KEY="your-api-key-here"
 
 docker run --rm --name maybe-dont \
+  --user "$(id -u):$(id -g)" \
   -e OPENAI_API_KEY \
   -e MAYBE_DONT_SERVER_LISTEN_ADDR=0.0.0.0:8080 \
   -e XDG_CONFIG_HOME=/config \
@@ -191,9 +211,19 @@ maybe-dont gateway start
 ```
 {{< /tab >}}
 
+{{< tab >}}
+```bash
+export OPENAI_API_KEY="your-api-key-here"
+
+maybe-dont gateway start
+```
+{{< /tab >}}
+
 {{< /tabs >}}
 
 The Docker command sets `MAYBE_DONT_SERVER_LISTEN_ADDR` because the default `listen_addr` of `127.0.0.1:8080` only accepts connections from inside the container.
+
+If something else already uses port 8080, pick another port. For Docker, change `-p 8080:8080` to something like `-p 9090:8080`. For the binary, set `MAYBE_DONT_SERVER_LISTEN_ADDR=127.0.0.1:9090` or change `server.listen_addr` in `maybe-dont.yaml`. Then use that port in the URLs below.
 
 The gateway's MCP endpoint is `http://127.0.0.1:8080/mcp`. Point your AI agent there; see [agent integrations](/docs/agents/mcp/) for per-agent setup.
 
@@ -219,11 +249,13 @@ npx -y @modelcontextprotocol/inspector --cli http://127.0.0.1:8080/mcp \
 
 AWS names the tools on its server. If this one isn't in your `tools/list` output, call another `aws-docs__` tool from the list.
 
-Then check the audit log. It's written to `maybedont-audit.log` in the log directory, which is `~/.local/state/maybe-dont/` by default (or `$XDG_STATE_HOME/maybe-dont`). Run `maybe-dont gateway config info` to print the config and log directories.
+Then check the audit log. It's written to `maybedont-audit.log` in the log directory, which is `~/.local/state/maybe-dont/` by default (or `$XDG_STATE_HOME/maybe-dont`). With Docker, it's the state directory you mounted. With the binary, `maybe-dont gateway config info` prints the config and log directories.
 
 ```bash
 tail -f ~/.local/state/maybe-dont/maybedont-audit.log
 ```
+
+In Windows PowerShell, use `Get-Content -Wait $HOME\.local\state\maybe-dont\maybedont-audit.log`.
 
 Each downstream tool call adds one JSON line with the tool name, its parameters and the policy results. That includes calls that pass policy but fail at the downstream server, which have a `downstream_error` field saying why. Prompt gets and resource reads are logged too, but request and response policies don't check them; see [Security](/docs/security/#prompts-and-resources) if that matters for your setup. With `audit.filter: deny_only`, only denied calls are written.
 

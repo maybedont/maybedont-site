@@ -20,6 +20,7 @@
 
 ```bash
 docker run --rm --name maybe-dont \
+  --user "$(id -u):$(id -g)" \
 {{- range $envVars }}
   -e {{ . }} \
 {{- end }}
