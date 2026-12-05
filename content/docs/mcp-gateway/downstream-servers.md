@@ -32,6 +32,8 @@ downstream_mcp_servers:
         Authorization: "Bearer ${GITHUB_TOKEN}"
 ```
 
+`url` must be an `http` or `https` URL with a host, for both `http` and `sse` servers. Any other scheme, such as `ws://`, `wss://` or `ftp://`, or a value with no scheme, such as `api.example.com/mcp`, fails config validation at startup.
+
 ### SSE (Server-Sent Events)
 
 {{< callout type="warning" >}}
@@ -147,6 +149,23 @@ downstream_mcp_servers:
     capability_discovery_delay_ms: 2000  # Delay before discovering tools (default: 1000 for stdio)
 ```
 
+## Prompts and Resources
+
+The gateway also passes through each server's prompts, resources and resource templates, prefixed with the server name like tools. Prompt gets and resource reads are written to the [audit log](/docs/audit-log/log-schema/), but request and response policies don't check them. A rule that denies everything still lets them through.
+
+To hide a server's prompts or resources from agents, turn them off for that server:
+
+```yaml
+downstream_mcp_servers:
+  github:
+    type: http
+    url: "https://api.githubcopilot.com/mcp/"
+    expose_prompts: false     # default: true
+    expose_resources: false   # default: true, covers resources and resource templates
+```
+
+When a setting is `false`, the gateway leaves those items out of `prompts/list` or `resources/list`, and a direct get or read of one fails as unknown, with no audit entry. Servers that use pass-through authentication don't expose prompts or resources, so these settings have no effect on them.
+
 ## Redirects
 
 HTTP and SSE servers can only redirect the gateway to the same host and port. Path changes such as `/mcp` to `/mcp/` work, and so does an upgrade from `http://` to `https://` on the same host. A redirect to a different host, a different port, or from `https://` down to `http://` is refused, and the connection fails with an error naming both addresses.
@@ -210,7 +229,13 @@ export MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_GITHUB_AUTH_PASS_THROUGH_HEADERS=X-Toke
 
 # Allow redirects to other hosts (default: false)
 export MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_GITHUB_ALLOW_CROSS_ORIGIN_REDIRECTS=true
+
+# Hide prompts and resources (default: true)
+export MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_GITHUB_EXPOSE_PROMPTS=false
+export MAYBE_DONT_DOWNSTREAM_MCP_SERVERS_GITHUB_EXPOSE_RESOURCES=false
 ```
+
+`EXPOSE_PROMPTS` and `EXPOSE_RESOURCES` must be boolean values. Anything else fails config load.
 
 {{< callout type="info" >}}
 **Naming note:** Underscores in environment variable names are converted to hyphens in the server name. `AWS_DOCS` becomes `aws-docs`.

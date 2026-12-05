@@ -225,7 +225,9 @@ Then check the audit log. It's written to `maybedont-audit.log` in the log direc
 tail -f ~/.local/state/maybe-dont/maybedont-audit.log
 ```
 
-Each downstream tool call adds one JSON line with the tool name, its parameters and the policy results. Calls to the gateway's own `maybedont__` tools aren't logged, and neither are calls that pass policy but fail to reach the downstream server. Those show up in the gateway log.
+Each downstream tool call adds one JSON line with the tool name, its parameters and the policy results. That includes calls that pass policy but fail at the downstream server, which have a `downstream_error` field saying why. Prompt gets and resource reads are logged too, but request and response policies don't check them; see [Security](/docs/security/#prompts-and-resources) if that matters for your setup. With `audit.filter: deny_only`, only denied calls are written.
+
+Calls to the gateway's own `maybedont__` tools aren't logged. Neither are session and connect failures that happen before policy runs, such as a session ID the gateway no longer knows after a restart, or a pass-through server that can't be connected. Those show up in the gateway log.
 
 ## What's Next?
 

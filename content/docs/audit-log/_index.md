@@ -21,16 +21,19 @@ These requests each write an audit entry. The entry's `source` field says which 
 
 | Source | Request |
 |--------|---------|
-| `mcp` | A call to a downstream MCP server's tool through the gateway, whether it was allowed or denied |
+| `mcp` | A call to a downstream MCP server's tool through the gateway, whether it was allowed, denied or redacted, or failed downstream. Also prompt gets and resource reads; the `method` field says which |
 | `cli` | A command sent to the [CLI validation endpoint](/docs/api/cli-validate/) |
 | `intercept` | A tool call or command sent to the [intercept endpoint](/docs/api/intercept/) by an agent hook |
 | `action` | An action sent to the [action validation endpoint](/docs/api/action-validate/) |
 
+`prompts/get` and `resources/read` requests are logged, but the gateway forwards them without evaluating policies. See [Security](/docs/security/#prompts-and-resources) for how to turn them off per server.
+
+Allowed requests that fail at the downstream server, for example because it's unreachable, are logged with a [`downstream_error`](/docs/audit-log/log-schema/#downstream-errors) field.
+
 Some MCP requests pass through without an audit entry:
 
 - Calls to the gateway's own [`maybedont__` tools](/docs/native-tools/). These aren't audited by design.
-- `prompts/get` and `resources/read` requests. The gateway forwards them to the downstream server without evaluating policies.
-- Allowed tool calls that never get a result from the downstream server, for example because the server is unreachable or the session has expired.
+- Requests that fail the session and connect checks that run before policy, such as a session ID the gateway no longer knows after a restart.
 
 An MCP entry contains:
 
@@ -38,7 +41,7 @@ An MCP entry contains:
 |----------|-------------|
 | **Tool call** | Tool name, client, parameters, timing |
 | **Validation** | CEL and AI results, deciding rules, reasons |
-| **Action** | What happened (allow, deny) and why |
+| **Action** | What happened (allow, deny, redact) and why |
 | **Context** | Session ID, client IP, request ID |
 
 ## Configuration
@@ -59,7 +62,7 @@ audit:
 | Value | What's Logged |
 |-------|---------------|
 | `all` | Every entry (default) |
-| `deny_only` | Only denied requests |
+| `deny_only` | Only denied requests. Redacted results, allowed requests that failed downstream, and prompt gets and resource reads aren't written |
 
 For most use cases, keep `filter: all`. You want the complete picture.
 

@@ -30,6 +30,20 @@ Error: failed to load config: failed to read config file /home/you/.config/maybe
 
 Earlier versions ignored such a file and started with defaults. A missing config file still falls back to defaults.
 
+The same applies when the gateway can't check whether the file exists, because the config directory or one of its parents can't be searched (for example after `chmod 000`), or the path or one of its parents is a file. Startup fails even if environment variables alone would make a valid config:
+
+```
+Error: failed to bootstrap configuration: cannot access config file: stat /path/to/maybe-dont.yaml: permission denied
+```
+
+Earlier versions treated this as a missing file and ignored it. If you run with a default config directory the gateway can't access, set `MAYBE_DONT_CONFIG_DIR` (or `--config-dir`) to a directory it can. A config directory that doesn't exist behaves as before.
+
+When `XDG_CONFIG_HOME` is set, the gateway uses `$XDG_CONFIG_HOME/maybe-dont/` and doesn't fall back to `$HOME/.config/maybe-dont/`. If that directory can't be created or accessed, for example on a read-only filesystem, startup fails with the path:
+
+```
+Error: cannot use config directory (set --config-dir or MAYBE_DONT_CONFIG_DIR to use another): ...
+```
+
 ## Configuration Precedence
 
 Values are resolved in this order (later overrides earlier):

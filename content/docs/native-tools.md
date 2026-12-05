@@ -15,15 +15,39 @@ The gateway exposes built-in tools that let AI agents introspect it. These are p
 
 ### maybedont__get_audit_log
 
-Retrieve recent tool call entries from the audit log file, newest first. It returns entries that have a `tool` object: MCP tool calls, plus intercept and action validation entries. CLI validation entries (`source: cli`) aren't returned.
+Retrieve recent entries from the audit log file, newest first. It returns entries from every source: MCP tool calls, prompt gets and resource reads, CLI validations, and intercept and action validations.
 
 **Parameters:**
 
 | Name | Type | Description |
 |------|------|-------------|
-| `limit` | integer | Max entries to return (default: 100, capped at `native_tools.audit_log.max_entries`) |
+| `limit` | integer | Max entries to return (default: 100, minimum: 1, capped at `native_tools.audit_log.max_entries`) |
 | `time_range` | string | How far back to look: a Go duration (`1h30m`), days (`7d`), weeks (`2w`), or `all` (default: `7d`) |
-| `filter` | object | Optional filters: `status` (`success` or `denied`), `tool_name` (prefix match on the prefixed tool name), `client` (downstream server name) |
+| `filter` | object | Optional filters, described below. An entry must match every filter you set |
+
+**Filters:**
+
+| Name | Description |
+|------|-------------|
+| `status` | `success`, `denied`, `response_denied`, `redacted` or `error`. See the table below |
+| `source` | `mcp`, `cli`, `action` or `intercept`. Entries written before the `source` field existed count as `mcp` |
+| `method` | `tools/call`, `prompts/get` or `resources/read` (resource and resource template reads). Only MCP entries have a method, so this excludes every other source. MCP entries written before the `method` field existed count as `tools/call` |
+| `tool_name` | Prefix match on the prefixed tool name. Entries with no tool, such as CLI validations, prompt gets and resource reads, never match |
+| `client` | Downstream server name of a tool call, prompt get or resource read. Entries with no downstream server, such as CLI validations, never match |
+
+The `status` values match these entries:
+
+| Status | Matches |
+|--------|---------|
+| `success` | `action: allow` with no `downstream_error`. Includes allows with `action_reason` `audit_mode` or `fail_open` |
+| `denied` | `action: deny`, from request or response policy |
+| `response_denied` | `action: deny` with `action_reason: response_policy` |
+| `redacted` | `action: redact`: a response policy redacted the result |
+| `error` | Any entry with `downstream_error` set: policy allowed the request but it didn't complete. Includes prompt gets and resource reads that failed downstream |
+
+`success` and `denied` also match `async_completion` follow-up entries, which repeat the action of a request that already has its own entry. To leave them out, check `action_reason` in the results.
+
+A `limit` below 1, or a `status`, `source` or `method` value not listed above, returns a tool error that names the accepted values. It doesn't return an empty result.
 
 **Example response:**
 
@@ -51,7 +75,7 @@ Retrieve recent tool call entries from the audit log file, newest first. It retu
 }
 ```
 
-Each `audit` object uses the [audit log schema](/docs/audit-log/log-schema/). The tool reads the audit log file, so it returns an error when `audit.path` is `stdout` or `stderr`.
+Each `audit` object uses the [audit log schema](/docs/audit-log/log-schema/). When nothing matches, `entries` is an empty array (`[]`). The tool reads the audit log file, so it returns an error when `audit.path` is `stdout` or `stderr`.
 
 **Configuration:**
 
@@ -97,11 +121,13 @@ Generate an AI-powered analysis of recent audit log activity. This tool uses you
   "statistics": {
     "total_requests": 847,
     "success_count": 830,
-    "denied_count": 12,
+    "denied_count": 10,
+    "redacted_count": 2,
     "error_count": 5,
     "unique_tools": 23,
     "unique_clients": 2,
-    "audit_only_denials": 9
+    "audit_only_denials": 9,
+    "audit_only_redacts": 1
   },
   "recommendations": ["..."],
   "metadata": {
@@ -114,6 +140,10 @@ Generate an AI-powered analysis of recent audit log activity. This tool uses you
 ```
 
 The `markdown` format renders the same report as Markdown, and `summary` returns only the summary text.
+
+Each request counts once, as successful, denied, redacted or an error. A request that policy allowed but that failed downstream (`downstream_error` is set) counts as an error. Redacted counts responses a response policy redacted. Audit-Only Denials (`audit_only_denials`) and Audit-Only Redactions (`audit_only_redacts`) count requests that `audit_only` rules would have denied or redacted. Only MCP tool call entries record which one, so an `intercept` request that an `audit_only` rule would have redacted counts as an audit-only denial. Fail-opens from request or response validation count as timeout failures. `async_completion` follow-up entries aren't counted as separate requests.
+
+CLI validation entries count toward the totals and show up by command (for example `CLI: gh`) in the report's samples. Tool statistics only cover entries with a tool, and client statistics cover tool calls, prompt gets and resource reads.
 
 **Configuration:**
 
@@ -276,7 +306,7 @@ The `maybedont__discover_tools` tool cannot be disabled as it's required for pas
 
 Native tools expose information about your gateway configuration and activity. Consider:
 
-- **Audit log access** - Contains tool names and parameters
+- **Audit log access** - Contains tool names and parameters, CLI commands, prompt names and arguments, and resource URIs
 - **Session list** - Shows client IPs, user agents, and connected downstream servers
 - **Server list** - Reveals your downstream server configuration, with credentials and query strings removed from URLs
 
