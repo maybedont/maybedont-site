@@ -27,6 +27,8 @@ DOWNLOAD_BASE="https://github.com/maybedont/releases/releases/download/${VERSION
 
 STARTUP_TIMEOUT=15
 PORT_TIMEOUT=10
+# Host port for the gateway. Override when 8080 is taken: GATEWAY_PORT=9090 ./tests/test-get-started.sh
+GATEWAY_PORT="${GATEWAY_PORT:-8080}"
 
 # ─── State ───────────────────────────────────────────────────────────────
 
@@ -215,7 +217,7 @@ verify_with_inspector() {
   # both into the test directory.
   mkdir -p "$npm_cache/home"
   local inspector=(env HOME="$npm_cache/home" npm_config_cache="$npm_cache"
-    npx -y @modelcontextprotocol/inspector --cli http://127.0.0.1:8080/mcp --transport http)
+    npx -y @modelcontextprotocol/inspector --cli http://127.0.0.1:${GATEWAY_PORT}/mcp --transport http)
   local list_output
   list_output=$("${inspector[@]}" --method tools/list 2>&1) || true
   if echo "$list_output" | grep -q '"aws-docs__aws___search_documentation"'; then
@@ -271,18 +273,18 @@ assert_config_files_exist() {
 run_gateway_tests() {
   local label=$1 binary=$2 config_dir=$3 state_dir=$4 cache_dir=$5 log_file=$6
 
-  check_port_free 8080 || return
+  check_port_free "$GATEWAY_PORT" || return
 
   info "Starting gateway ($label)..."
-  env OPENAI_API_KEY="" "${AI_OFF_ENV[@]}" XDG_CONFIG_HOME="$config_dir" XDG_STATE_HOME="$state_dir" XDG_CACHE_HOME="$cache_dir" \
+  env OPENAI_API_KEY="" "${AI_OFF_ENV[@]}" MAYBE_DONT_SERVER_LISTEN_ADDR="127.0.0.1:${GATEWAY_PORT}" XDG_CONFIG_HOME="$config_dir" XDG_STATE_HOME="$state_dir" XDG_CACHE_HOME="$cache_dir" \
     "$binary" gateway start > "$log_file" 2>&1 &
   GATEWAY_PID=$!
 
-  if wait_for_port 8080 "$PORT_TIMEOUT"; then
+  if wait_for_port "$GATEWAY_PORT" "$PORT_TIMEOUT"; then
     sleep 0.5  # let HTTP handler fully initialize
-    pass "Gateway started on port 8080 ($label)"
+    pass "Gateway started on port ${GATEWAY_PORT} ($label)"
   else
-    fail "Gateway did not start ($label)" "Port 8080 not listening within ${PORT_TIMEOUT}s"
+    fail "Gateway did not start ($label)" "Port ${GATEWAY_PORT} not listening within ${PORT_TIMEOUT}s"
     [ -f "$log_file" ] && info "Log tail: $(tail -3 "$log_file")"
     stop_gateway
     return
@@ -294,7 +296,7 @@ run_gateway_tests() {
 
   # Step 1: Initialize session
   local init_response
-  init_response=$(curl -s -D "$headers_file" -X POST http://localhost:8080/mcp \
+  init_response=$(curl -s -D "$headers_file" -X POST http://localhost:${GATEWAY_PORT}/mcp \
     -H "Content-Type: application/json" \
     -H "Accept: application/json, text/event-stream" \
     -d '{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}},"id":1}')
@@ -311,7 +313,7 @@ run_gateway_tests() {
   fi
 
   # Step 2: Send initialized notification
-  curl -s -X POST http://localhost:8080/mcp \
+  curl -s -X POST http://localhost:${GATEWAY_PORT}/mcp \
     -H "Content-Type: application/json" \
     -H "Mcp-Session-Id: $session_id" \
     -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null 2>&1
@@ -319,7 +321,7 @@ run_gateway_tests() {
 
   # Step 3: tools/list — matches the verification step in the docs
   local response
-  response=$(curl -s -X POST http://localhost:8080/mcp \
+  response=$(curl -s -X POST http://localhost:${GATEWAY_PORT}/mcp \
     -H "Content-Type: application/json" \
     -H "Mcp-Session-Id: $session_id" \
     -d '{"jsonrpc":"2.0","method":"tools/list","id":2}')
@@ -403,7 +405,7 @@ test_binary() {
 
   # ── First Run (bootstrap defaults) ──
   info "Bootstrapping defaults..."
-  XDG_CONFIG_HOME="$config_dir" XDG_STATE_HOME="$state_dir" XDG_CACHE_HOME="$cache_dir" \
+  MAYBE_DONT_SERVER_LISTEN_ADDR="127.0.0.1:${GATEWAY_PORT}" XDG_CONFIG_HOME="$config_dir" XDG_STATE_HOME="$state_dir" XDG_CACHE_HOME="$cache_dir" \
     "$bin_dir/maybe-dont" gateway start > "$test_dir/bootstrap.log" 2>&1 &
   GATEWAY_PID=$!
 
@@ -476,6 +478,7 @@ test_docker() {
   local bootstrap_cid
   bootstrap_cid=$(docker run -d \
     --name "maybedont-test-bootstrap-$$" \
+    --user "$(id -u):$(id -g)" \
     -e XDG_CONFIG_HOME=/config \
     -e XDG_STATE_HOME=/state \
     -v "$config_dir/maybe-dont:/config/maybe-dont" \
@@ -506,12 +509,13 @@ test_docker() {
   fi
 
   # ── Start gateway ──
-  check_port_free 8080 || return
+  check_port_free "$GATEWAY_PORT" || return
 
   info "Starting gateway via Docker..."
   local run_cid
   run_cid=$(docker run -d \
     --name "maybedont-test-run-$$" \
+    --user "$(id -u):$(id -g)" \
     -e OPENAI_API_KEY="" \
     -e MAYBE_DONT_REQUEST_VALIDATION_AI_ENABLED=false \
     -e MAYBE_DONT_NATIVE_TOOLS_AUDIT_REPORT_ENABLED=false \
@@ -520,15 +524,15 @@ test_docker() {
     -e MAYBE_DONT_SERVER_LISTEN_ADDR=0.0.0.0:8080 \
     -v "$config_dir/maybe-dont:/config/maybe-dont" \
     -v "$state_dir/maybe-dont:/state/maybe-dont" \
-    -p 8080:8080 \
+    -p "${GATEWAY_PORT}:8080" \
     "$DOCKER_IMAGE")
   DOCKER_CONTAINERS+=("$run_cid")
 
-  if wait_for_port 8080 "$PORT_TIMEOUT"; then
+  if wait_for_port "$GATEWAY_PORT" "$PORT_TIMEOUT"; then
     sleep 0.5  # let HTTP handler fully initialize
-    pass "Gateway started on port 8080 (Docker)"
+    pass "Gateway started on port ${GATEWAY_PORT} (Docker)"
   else
-    fail "Docker gateway did not start — port 8080 not listening within ${PORT_TIMEOUT}s"
+    fail "Docker gateway did not start — port ${GATEWAY_PORT} not listening within ${PORT_TIMEOUT}s"
     info "Container logs:"
     docker logs "$run_cid" 2>&1 | tail -5 | while read -r line; do info "  $line"; done
     return
@@ -537,7 +541,7 @@ test_docker() {
   # ── Verify (MCP session flow) ──
   local headers_file="$test_dir/docker-headers.txt"
   local init_response
-  init_response=$(curl -s -D "$headers_file" -X POST http://localhost:8080/mcp \
+  init_response=$(curl -s -D "$headers_file" -X POST http://localhost:${GATEWAY_PORT}/mcp \
     -H "Content-Type: application/json" \
     -H "Accept: application/json, text/event-stream" \
     -d '{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}},"id":1}')
@@ -553,14 +557,14 @@ test_docker() {
     return
   fi
 
-  curl -s -X POST http://localhost:8080/mcp \
+  curl -s -X POST http://localhost:${GATEWAY_PORT}/mcp \
     -H "Content-Type: application/json" \
     -H "Mcp-Session-Id: $session_id" \
     -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null 2>&1
   sleep 0.5
 
   local response
-  response=$(curl -s -X POST http://localhost:8080/mcp \
+  response=$(curl -s -X POST http://localhost:${GATEWAY_PORT}/mcp \
     -H "Content-Type: application/json" \
     -H "Mcp-Session-Id: $session_id" \
     -d '{"jsonrpc":"2.0","method":"tools/list","id":2}')
@@ -603,7 +607,7 @@ test_homebrew() {
 
   # ── First Run (bootstrap defaults) ──
   info "Bootstrapping defaults..."
-  XDG_CONFIG_HOME="$config_dir" XDG_STATE_HOME="$state_dir" XDG_CACHE_HOME="$cache_dir" \
+  MAYBE_DONT_SERVER_LISTEN_ADDR="127.0.0.1:${GATEWAY_PORT}" XDG_CONFIG_HOME="$config_dir" XDG_STATE_HOME="$state_dir" XDG_CACHE_HOME="$cache_dir" \
     maybe-dont gateway start > "$test_dir/bootstrap.log" 2>&1 &
   GATEWAY_PID=$!
 
