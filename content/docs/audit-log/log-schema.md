@@ -91,7 +91,7 @@ Resource reads, including reads of resource templates, aren't checked by policy 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `uri` | string | Prefixed URI, as the agent sent it. With `audit.include_argument_values: false`, the query string, fragment and userinfo are removed. The path is kept as is unless a path segment contains `@` after its first character, in which case the whole path is removed. A URI with no `//` that contains `@` is cut down to its scheme |
+| `uri` | string | Prefixed URI, as the agent sent it. With `audit.include_argument_values: false`, the query string, fragment and userinfo are removed, including a password that contains `/`, `?` or `#`. An `@` that starts a path segment, as in `npm://registry/@scope/pkg`, is kept. Any other `@` after a `/`, `?` or `#` could end userinfo, so only the host after it is kept: `mail://box/user@example.com` is recorded as `mail://example.com`. A URI with no `//` that contains `@` is cut down to its scheme |
 | `client` | string | Downstream MCP server name |
 
 ## CLI Object
@@ -116,7 +116,8 @@ Resource reads, including reads of resource templates, aren't checked by policy 
 
 With `audit.include_argument_values: false`, `command` and `arguments` are masked by position:
 
-- The command, up to three leading lowercase subcommand words (such as `pr merge` in `gh pr merge`) and flag names are kept.
+- The command, up to three leading lowercase subcommand words (such as `pr merge` in `gh pr merge`) and flag names are kept. Keeping stops after a credential word (`login`, `token`, `password`, `passwd`, `secret`, `authtoken`, `unlock`), so `vault login <token>` records `login [value]`. A word of 16 or more characters that contains a digit is never kept, since it may be a key.
+- A whole command line sent in `command` (for example `"command": "vault login s3cr3t"`) is parsed as a shell command and masked the same way.
 - Every other word becomes `[value]`. `--flag=value` becomes `--flag=[value]` and `-pvalue` becomes `-p[value]`. The word after a flag such as `-p` or `--token` is always masked, even if it starts with a dash.
 - Leading `NAME=value` environment assignments become `[env]` at the start of `arguments`, so `command` is always the command word.
 - An intercepted shell command that isn't a single simple command (pipes, `&&` lists, `$(...)` substitutions, subshells, heredocs, `export`) records only its first command word, with empty `arguments`.

@@ -267,10 +267,13 @@ audit:
   # - MCP tool calls keep parameter names with each value replaced by
   #   "[redacted]". Prompt gets do the same for prompt arguments.
   # - Resource reads record the URI without its query string, fragment or
-  #   userinfo. The path is kept unless a segment contains "@", in which
-  #   case the whole path is removed.
+  #   userinfo. When an "@" past the host could end userinfo, only the
+  #   host after it is kept ("mail://box/user@example.com" records
+  #   "mail://example.com"). An "@" starting a path segment ("@scope/pkg")
+  #   is kept.
   # - CLI commands keep only the command, up to 3 lowercase subcommand words
-  #   (e.g. "gh pr merge") and flag names. Every other word becomes "[value]"
+  #   (e.g. "gh pr merge", stopping after a credential word such as "login"
+  #   or "password") and flag names. Every other word becomes "[value]"
   #   ("--token=[value]", "-p[value]"), and leading NAME=value env
   #   assignments become "[env]".
   # - An intercepted shell command that isn't a single simple command (pipes,

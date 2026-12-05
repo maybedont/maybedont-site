@@ -72,6 +72,10 @@ Tool call parameters are logged to your audit log (which you control) but are **
 
 When AI validation is enabled, tool call information is sent to your configured AI provider (OpenAI, Anthropic, etc.) for evaluation. Review your AI provider's privacy policy for how they handle this data.
 
+### Errors
+
+AI provider and downstream errors are redacted before they reach the gateway log, the audit log, `maybedont__generate_audit_report` results and test runner reports. Credentials in URLs, Authorization values, tokens, `key=value` pairs, and the configured AI `api_key`, `validation.ai.headers` values and `query_params` values are replaced with `[REDACTED]`. AI provider error bodies are cut to 200 bytes.
+
 ### Credentials in Config
 
 We recommend using environment variable substitution (`${VAR}`) for secrets rather than hardcoding them in config files. This keeps credentials out of your config directory.
